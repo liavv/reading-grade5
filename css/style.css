@@ -117,3 +117,11 @@ textarea{width:100%;min-height:130px;border:2px solid var(--line);border-radius:
 .nik .q{line-height:1.7;font-weight:600}
 .nik .opt span{line-height:1.8}
 .nik article h2,.nik .card h3{line-height:1.5}
+
+/* בחירת כיתה */
+.grades{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 18px}
+.grades span{font-weight:700;margin-inline-end:4px}
+.grade{width:52px;height:52px;border-radius:50%;border:2px solid var(--bandink);background:transparent;color:var(--bandink);font:700 22px/1 Rubik,sans-serif}
+.grade:hover{background:light-dark(#fff3b0,#3a3016)}
+.grade[aria-pressed=true]{background:var(--bandink);color:var(--band)}
+.empty{color:var(--soft);font-weight:600}

@@ -5,7 +5,10 @@
   const GENRES = [...new Set(P.map(p => p.genre))];
   const LEVELS = ['', 'קל', 'בינוני', 'מאתגר'];
   const LETTERS = ['א', 'ב', 'ג', 'ד', 'ה'];
-  const KEY = 'rc5-progress-v1', FSKEY = 'rc5-fs', NIKKEY = 'rc5-nikud';
+  const KEY = 'rc5-progress-v1', FSKEY = 'rc5-fs', NIKKEY = 'rc5-nikud', GRKEY = 'rc5-grade';
+  const GRADES = [1, 2, 3, 4, 5, 6];
+  const GL = g => 'אבגדהו'[g - 1] + '׳';
+  const gradeOf = p => p.grade || 5;
   const NK = window.NIKUD || {}, NL = window.NIKUD_LABELS || {};
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -17,7 +20,9 @@
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   // מצב האפליקציה (נשמר גם בעדכון גרסה של הדף)
-  const S = { view: 'home', pid: null, qi: 0, ans: [], order: [], open: '', checked: false, level: 0, fs: store.get(FSKEY, 1), nik: store.get(NIKKEY, false), confirm: false };
+  const S = { view: 'home', pid: null, qi: 0, ans: [], order: [], open: '', checked: false, level: 0, fs: store.get(FSKEY, 1), nik: store.get(NIKKEY, false), grade: store.get(GRKEY, 5), confirm: false };
+  if (!GRADES.includes(S.grade)) S.grade = 5;
+  const inGrade = () => P.filter(p => gradeOf(p) === S.grade);
 
   // גרסה מנוקדת: מחליפים כותרת, טקסט, שאלות ותשובות כשהניקוד מופעל
   const V = p => {
@@ -70,17 +75,22 @@
 
   // ---------- מסך הבית ----------
   function home() {
-    const tried = P.filter(p => prog[p.id]).length;
-    const got = P.reduce((n, p) => n + (prog[p.id] ? starCount(prog[p.id].best, prog[p.id].total) : 0), 0);
-    const list = P.filter(p => !S.level || p.level === S.level);
+    const G = inGrade();
+    const tried = G.filter(p => prog[p.id]).length;
+    const got = G.reduce((n, p) => n + (prog[p.id] ? starCount(prog[p.id].best, prog[p.id].total) : 0), 0);
+    const list = G.filter(p => !S.level || p.level === S.level);
     return `
     <header class="band"><div class="wrap hero">
       <div>
         <h1>קוראים ומבינים</h1>
-        <p>קטעי קריאה ושאלות הבנה לכיתה ה. בוחרים קטע, קוראים בעיון, ועונים על השאלות. אחרי כל תשובה מגיע הסבר.</p>
+        <p>קטעי קריאה ושאלות הבנה לכיתות א׳ עד ו׳. בוחרים כיתה וקטע, קוראים בעיון, ועונים על השאלות. אחרי כל תשובה מגיע הסבר.</p>
+        <div class="grades" role="group" aria-label="בחירת כיתה">
+          <span>כיתה:</span>
+          ${GRADES.map(g => `<button class="grade" data-act="grade" data-v="${g}" aria-pressed="${S.grade === g}" aria-label="כיתה ${GL(g)}">${GL(g)}</button>`).join('')}
+        </div>
         <div class="stats">
-          <span class="stat"><b>${tried}/${P.length}</b>קטעים שתורגלו</span>
-          <span class="stat"><b>${got}/${P.length * 3}</b>כוכבים</span>
+          <span class="stat"><b>${tried}/${G.length}</b>קטעים שתורגלו בכיתה ${GL(S.grade)}</span>
+          <span class="stat"><b>${got}/${G.length * 3}</b>כוכבים</span>
         </div>
       </div>
       ${HERO_SVG}
@@ -91,6 +101,7 @@
         ${['הכול', ...LEVELS.slice(1)].map((l, i) => `<button class="chip" data-act="level" data-v="${i}" aria-pressed="${S.level === i}">${l}</button>`).join('')}
         <span class="nikwrap">${nikBtn()}</span>
       </div>
+      ${list.length ? '' : `<p class="empty">אין בכיתה ${GL(S.grade)} קטעים ברמה הזאת. נסו רמה אחרת.</p>`}
       <ul id="list">
         ${list.map(p0 => {
           const r = prog[p0.id], p = V(p0);
@@ -130,7 +141,7 @@
         <article style="--fs:${S.fs}">
           <span class="tag ${gcls(p.genre)}">${esc(L(p.genre))}</span>
           <h2>${esc(p.title)}</h2>
-          <div class="meta" style="margin-bottom:14px">${levelDots(p.level)} רמה: ${LEVELS[p.level]}</div>
+          <div class="meta" style="margin-bottom:14px">כיתה ${GL(gradeOf(p))} · ${levelDots(p.level)} רמה: ${LEVELS[p.level]}</div>
           <div class="txt">${p.text.split(/\n\s*\n/).map(t => `<p>${esc(t)}</p>`).join('')}</div>
         </article>
         <section class="panel" id="panel" aria-live="polite">${done ? results(p) : question(p)}</section>
@@ -177,7 +188,8 @@
     const msg = pct === 1 ? 'מושלם! קראתם בעיון רב.' : pct >= 0.7 ? 'עבודה טובה מאוד!' : pct >= 0.4 ? 'יפה! שווה לקרוא שוב ולנסות להשתפר.' : 'כדאי לקרוא שוב את הקטע לאט, ואז לנסות שוב.';
     const skills = {};
     p.qs.forEach((q, i) => { const s = skills[q.s] || (skills[q.s] = [0, 0]); s[1]++; if (S.ans[i] && S.ans[i].ok) s[0]++; });
-    const nextP = V(P[(P.findIndex(x => x.id === p.id) + 1) % P.length]);
+    const same = P.filter(x => gradeOf(x) === gradeOf(p));
+    const nextP = V(same[(same.findIndex(x => x.id === p.id) + 1) % same.length]);
     return `${dots(p)}
       <h2 style="font-size:28px;margin-bottom:14px">${msg}</h2>
       <div class="score"><span class="big">${score}<small>/${total}</small></span>${stars(starCount(score, total))}</div>
@@ -226,6 +238,12 @@
       case 'open': start(b.dataset.id); break;
       case 'home': S.view = 'home'; S.confirm = false; render(); window.scrollTo(0, 0); break;
       case 'level': S.level = +v; render(); break;
+      case 'grade':
+        S.grade = +v; store.set(GRKEY, S.grade);
+        // בכיתות א ו־ב הקטעים מוצגים מנוקדים כברירת מחדל (אפשר לכבות)
+        if (S.grade <= 2 && !S.nik) { S.nik = true; store.set(NIKKEY, true); }
+        render(); document.querySelector(`[data-act="grade"][data-v="${S.grade}"]`)?.focus();
+        break;
       case 'nik': S.nik = !S.nik; store.set(NIKKEY, S.nik); render(); break;
       case 'fs':
         S.fs = Math.min(1.5, Math.max(0.85, Math.round((S.fs + 0.1 * v) * 100) / 100));
@@ -255,7 +273,7 @@
   app.addEventListener('input', e => { if (e.target.id === 'open-ans') S.open = e.target.value; });
 
   addEventListener('claude:export', e => {
-    try { e.detail.setRows('#list', P.map(p => ({ 'קטע': p.title, 'סוג': p.genre, 'רמה': LEVELS[p.level], 'שאלות': String(p.qs.length), 'שיא': prog[p.id] ? `${prog[p.id].best}/${prog[p.id].total}` : '' }))); } catch (err) { /* לא בתצוגת claude.ai */ }
+    try { e.detail.setRows('#list', P.map(p => ({ 'כיתה': GL(gradeOf(p)), 'קטע': p.title, 'סוג': p.genre, 'רמה': LEVELS[p.level], 'שאלות': String(p.qs.length), 'שיא': prog[p.id] ? `${prog[p.id].best}/${prog[p.id].total}` : '' }))); } catch (err) { /* לא בתצוגת claude.ai */ }
   });
 
   // שמירת המצב כשהדף מתעדכן לגרסה חדשה (בתוך claude.ai)
