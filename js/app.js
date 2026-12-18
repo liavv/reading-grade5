@@ -5,7 +5,8 @@
   const GENRES = [...new Set(P.map(p => p.genre))];
   const LEVELS = ['', 'קל', 'בינוני', 'מאתגר'];
   const LETTERS = ['א', 'ב', 'ג', 'ד', 'ה'];
-  const KEY = 'rc5-progress-v1', FSKEY = 'rc5-fs';
+  const KEY = 'rc5-progress-v1', FSKEY = 'rc5-fs', NIKKEY = 'rc5-nikud';
+  const NK = window.NIKUD || {}, NL = window.NIKUD_LABELS || {};
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const store = {
@@ -16,7 +17,21 @@
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   // מצב האפליקציה (נשמר גם בעדכון גרסה של הדף)
-  const S = { view: 'home', pid: null, qi: 0, ans: [], order: [], open: '', checked: false, level: 0, fs: store.get(FSKEY, 1), confirm: false };
+  const S = { view: 'home', pid: null, qi: 0, ans: [], order: [], open: '', checked: false, level: 0, fs: store.get(FSKEY, 1), nik: store.get(NIKKEY, false), confirm: false };
+
+  // גרסה מנוקדת: מחליפים כותרת, טקסט, שאלות ותשובות כשהניקוד מופעל
+  const V = p => {
+    const n = S.nik && NK[p.id];
+    if (!n) return p;
+    return { ...p, title: n.title, text: n.text, qs: p.qs.map((q, i) => {
+      const nq = n.qs[i];
+      if (!nq) return q;
+      const o = nq.o ? nq.o.split(' | ') : null;
+      return { ...q, q: nq.q, o: o && q.o && o.length === q.o.length ? o : q.o };
+    }) };
+  };
+  const L = s => (S.nik && NL[s]) || s;
+  const nikBtn = () => `<button class="chip nikbtn" data-act="nik" aria-pressed="${S.nik}">${S.nik ? 'עִם נִקּוּד ✓' : 'עם ניקוד'}</button>`;
 
   const byId = id => P.find(p => p.id === id);
   const shuffle = n => { const a = [...Array(n).keys()]; for (let i = n - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -74,15 +89,16 @@
       <div class="bar" role="group" aria-label="סינון לפי רמה">
         <span>רמה:</span>
         ${['הכול', ...LEVELS.slice(1)].map((l, i) => `<button class="chip" data-act="level" data-v="${i}" aria-pressed="${S.level === i}">${l}</button>`).join('')}
+        <span class="nikwrap">${nikBtn()}</span>
       </div>
       <ul id="list">
-        ${list.map(p => {
-          const r = prog[p.id];
+        ${list.map(p0 => {
+          const r = prog[p0.id], p = V(p0);
           return `<li><button class="card" data-act="open" data-id="${esc(p.id)}">
-            <span class="tag ${gcls(p.genre)}">${esc(p.genre)}</span>
+            <span class="tag ${gcls(p.genre)}">${esc(L(p.genre))}</span>
             <h3>${esc(p.title)}</h3>
             <p>${esc(p.text.split('\n').find(l => l.length > 30) || p.text)}</p>
-            <span class="meta">${levelDots(p.level)} ${LEVELS[p.level]} · ${minutes(p.text)} דק׳ קריאה · ${p.qs.length} שאלות
+            <span class="meta">${levelDots(p.level)} ${LEVELS[p.level]} · ${minutes(p0.text)} דק׳ קריאה · ${p.qs.length} שאלות
               ${r ? `<span class="best">${stars(starCount(r.best, r.total))} שיא: ${r.best}/${r.total}</span>` : '<span>עוד לא תורגל</span>'}</span>
           </button></li>`;
         }).join('')}
@@ -98,20 +114,21 @@
 
   // ---------- מסך קטע ושאלות ----------
   function reader() {
-    const p = byId(S.pid);
+    const p = V(byId(S.pid));
     const done = S.view === 'done';
     return `
     <div class="wrap">
       <div class="top">
         <button class="btn alt" data-act="home">→ לכל הקטעים</button>
+        <div class="tools">${nikBtn()}
         <div class="fs" role="group" aria-label="גודל הטקסט"><span>גודל טקסט</span>
           <button data-act="fs" data-v="-1" aria-label="הקטנת הטקסט">א-</button>
           <button data-act="fs" data-v="1" aria-label="הגדלת הטקסט">א+</button>
-        </div>
+        </div></div>
       </div>
       <div class="reader">
         <article style="--fs:${S.fs}">
-          <span class="tag ${gcls(p.genre)}">${esc(p.genre)}</span>
+          <span class="tag ${gcls(p.genre)}">${esc(L(p.genre))}</span>
           <h2>${esc(p.title)}</h2>
           <div class="meta" style="margin-bottom:14px">${levelDots(p.level)} רמה: ${LEVELS[p.level]}</div>
           <div class="txt">${p.text.split(/\n\s*\n/).map(t => `<p>${esc(t)}</p>`).join('')}</div>
@@ -151,7 +168,7 @@
              : `<p class="hint">השוו את התשובה שלכם לתשובה לדוגמה. מה דומה? מה חסר?</p>
                 <div class="act"><button class="btn sun" data-act="self" data-v="1">התשובה שלי דומה</button><button class="btn alt" data-act="self" data-v="0">חסר לי משהו</button></div>`}`}`;
     }
-    return `${dots(p)}<span class="skill">${esc(q.s)}</span><h3 class="q">${S.qi + 1}. ${esc(q.q)}</h3>${body}`;
+    return `${dots(p)}<span class="skill">${esc(L(q.s))}</span><h3 class="q">${S.qi + 1}. ${esc(q.q)}</h3>${body}`;
   }
 
   function results(p) {
@@ -160,11 +177,11 @@
     const msg = pct === 1 ? 'מושלם! קראתם בעיון רב.' : pct >= 0.7 ? 'עבודה טובה מאוד!' : pct >= 0.4 ? 'יפה! שווה לקרוא שוב ולנסות להשתפר.' : 'כדאי לקרוא שוב את הקטע לאט, ואז לנסות שוב.';
     const skills = {};
     p.qs.forEach((q, i) => { const s = skills[q.s] || (skills[q.s] = [0, 0]); s[1]++; if (S.ans[i] && S.ans[i].ok) s[0]++; });
-    const nextP = P[(P.indexOf(p) + 1) % P.length];
+    const nextP = V(P[(P.findIndex(x => x.id === p.id) + 1) % P.length]);
     return `${dots(p)}
       <h2 style="font-size:28px;margin-bottom:14px">${msg}</h2>
       <div class="score"><span class="big">${score}<small>/${total}</small></span>${stars(starCount(score, total))}</div>
-      <div class="rows">${Object.entries(skills).map(([s, [o, t]]) => `<div class="row"><span>${esc(s)}</span><span class="track"><i style="width:${Math.round(o / t * 100)}%"></i></span><span>${o}/${t}</span></div>`).join('')}</div>
+      <div class="rows">${Object.entries(skills).map(([s, [o, t]]) => `<div class="row"><span>${esc(L(s))}</span><span class="track"><i style="width:${Math.round(o / t * 100)}%"></i></span><span>${o}/${t}</span></div>`).join('')}</div>
       <div class="act">
         <button class="btn" data-act="retry">לנסות שוב</button>
         <button class="btn sun" data-act="open" data-id="${esc(nextP.id)}">לקטע הבא: ${esc(nextP.title)}</button>
@@ -174,6 +191,7 @@
 
   // ---------- פעולות ----------
   function render(focusPanel) {
+    app.classList.toggle('nik', !!S.nik);
     app.innerHTML = S.view === 'home' ? home() : reader();
     if (focusPanel) {
       const el = document.getElementById(focusPanel);
@@ -208,6 +226,7 @@
       case 'open': start(b.dataset.id); break;
       case 'home': S.view = 'home'; S.confirm = false; render(); window.scrollTo(0, 0); break;
       case 'level': S.level = +v; render(); break;
+      case 'nik': S.nik = !S.nik; store.set(NIKKEY, S.nik); render(); break;
       case 'fs':
         S.fs = Math.min(1.5, Math.max(0.85, Math.round((S.fs + 0.1 * v) * 100) / 100));
         store.set(FSKEY, S.fs);

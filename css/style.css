@@ -107,3 +107,13 @@ textarea{width:100%;min-height:130px;border:2px solid var(--line);border-radius:
 .track i{display:block;height:100%;background:var(--ok);border-radius:7px}
 .confirm{display:inline-flex;flex-wrap:wrap;gap:8px;align-items:center}
 @media(prefers-reduced-motion:no-preference){.opt,.card{transition:border-color .15s}}
+
+/* מתג ניקוד ותצוגה מנוקדת */
+.nikwrap{margin-inline-start:auto}
+.tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.nikbtn{font-weight:600}
+.nik article .txt,.nik .q,.nik .opt span,.nik article h2,.nik .card h3,.nik .card p{font-family:"Noto Sans Hebrew","Assistant",sans-serif}
+.nik article .txt{line-height:2.1}
+.nik .q{line-height:1.7;font-weight:600}
+.nik .opt span{line-height:1.8}
+.nik article h2,.nik .card h3{line-height:1.5}
